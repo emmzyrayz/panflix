@@ -3,6 +3,12 @@
 !.env.example
 *.log
 .firebase/
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+*.local.json
 
 # Local dependencies and generated output
 node_modules/
@@ -10,3 +16,10 @@ node_modules/
 out/
 coverage/
 *.tsbuildinfo
+next-env.d.ts
+.review/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/

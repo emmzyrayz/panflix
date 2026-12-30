@@ -1,8 +1,14 @@
 # PanFlix
 
-PanFlix is a proposed frontend for discovering films and series, saving titles and trying a local preview. This checkout contains planning documents and a private package placeholder. There is no runnable app yet.
+PanFlix is a frontend for discovering movies and series, saving titles and trying a simulated preview. All sixteen titles are fictional. Artwork is bundled locally, and the player uses a still image with a 30-second timer.
 
-Read the [design selection report](docs/panflix-design-report.md) for the proposed screens, responsive layouts and acceptance checks.
+See the [design selection report](docs/panflix-design-report.md) and [audit handoff](docs/claude-audit-handoff.md).
+
+## Local development
+
+Run `pnpm install --frozen-lockfile`, then `pnpm dev`. The project needs no credentials or environment files.
+
+For production checks, run `pnpm typecheck`, `pnpm lint` and `pnpm build`. Start the production server with `pnpm start -H 127.0.0.1 -p 3417` and run `pnpm verify` in another terminal. The Playwright script uses installed Chrome by default. Set `BROWSER_CHANNEL` to `msedge` to use Edge. Screenshots and measurements are ignored under `.review/`.
 
 ## Original repository
 
@@ -18,4 +24,4 @@ The source was cloned from [emmzyrayz/movie-flix](https://github.com/emmzyrayz/m
 | Local media | 92 JPEGs and 8 PNGs (around 64.6 MiB together), including PanFlix logos, game artwork and wallpapers, plus one 7.66 MiB tutorial MP4. No assets were selected for reuse. |
 | Configuration | No `.env*`, standalone Firebase config, lockfile or workflow files were present. `index.html` included Firebase client settings and Analytics initialization. A tracked `firebase-debug.log` was also present. Their contents remain in the original history. |
 
-The inventory is based on static inspection. The old site was never run. To inspect the backup while the preparation changes are uncommitted, use `git ls-tree -r --name-only backup/pre-template-wipe`. Switching branches in this working directory can carry the pending edits along.
+The original inventory is based on static inspection. The renamed [PanFlix repository](https://github.com/emmzyrayz/panflix) also holds the backup branch. Inspect it without changing the working tree with `git ls-tree -r --name-only backup/pre-template-wipe`.
