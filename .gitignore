@@ -1,0 +1,12 @@
+# Private local settings and diagnostic logs
+.env*
+!.env.example
+*.log
+.firebase/
+
+# Local dependencies and generated output
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
