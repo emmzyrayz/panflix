@@ -78,7 +78,8 @@ try {
   for (const route of ["title", "watch"]) {
     await page.waitForURL("**/"+route+"/tv-248509");
     await page.getByText("More like this").waitFor();
-    assert.equal(await page.locator(".card").count(),2);
+    assert.equal(await page.locator(".card").count(),1);
+    assert.equal(await page.locator(".card a[href='/title/tv-99']").count(),0);
     await page.locator(".card").first().getByText("Wura",{exact:true}).waitFor();
     if (route === "title") await page.getByText("Watch Trailer").click();
   }
