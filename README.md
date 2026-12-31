@@ -6,7 +6,7 @@ See the [design selection report](docs/panflix-design-report.md) and [audit hand
 
 ## Local development
 
-Run `pnpm install --frozen-lockfile`, then `pnpm dev`. The local demo needs no credentials. To use the live catalog, set `TMDB_API_READ_TOKEN` in the server environment or ignored `.env.local`. Optionally add `YOUTUBE_API_KEY` for cached trailer searches when TMDB lists no YouTube video. Restart the server after changes. Keep both values server-only.
+Run `pnpm install --frozen-lockfile`, then `pnpm dev`. The local demo needs no credentials. To use the live catalog, set `TMDB_API_READ_TOKEN` in the server environment or ignored `.env.local`. Optionally add `YOUTUBE_API_KEY` to validate unofficial TMDB trailers and teasers and to search only when TMDB lists no YouTube video. Both paths cache results for a day. Restart the server after changes. Keep both values server-only.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. See the [TMDB attribution and licensing requirements](https://developer.themoviedb.org/docs/faq).
 

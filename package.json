@@ -9,7 +9,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "verify": "node tests/verify.mjs",
-    "test": "node --experimental-strip-types --test tests/trailers.test.mjs"
+    "test": "node --experimental-strip-types --test tests/trailers.test.mjs tests/recommendations.test.mjs"
   },
   "dependencies": {
     "next": "^16.0.0",

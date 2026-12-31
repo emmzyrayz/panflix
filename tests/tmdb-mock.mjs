@@ -25,10 +25,11 @@ globalThis.fetch = async (input, options) => {
     if (url.pathname.endsWith("/videos")) {
       const ids = url.searchParams.get("id").split(",");
       return Response.json({items:ids.map(id=>({
-        id, snippet:{title:id==="abcdefghijk" ? "Film 2 (2025) Official Trailer" : "Film 3 (2025) Official Trailer",
+        id, snippet:{title:id==="kScKga6F1Dc" ? "BABY FARM OFFICIAL TRAILER" :
+          id==="abcdefghijk" ? "Film 2 (2025) Official Trailer" : "Film 3 (2025) Official Trailer",
           publishedAt:"2025-01-07T00:00:00Z",channelTitle:"Studio",liveBroadcastContent:"none"},
         status:{embeddable:true,privacyStatus:"public",uploadStatus:"processed"},
-        contentDetails:{duration:id==="abcdefghijk" ? "PT1M42S" : "PT2H32M55S"}
+        contentDetails:{duration:id==="fullfilm123" ? "PT2H32M55S" : "PT1M42S"}
       }))});
     }
     const query = url.searchParams.get("q");
@@ -42,11 +43,21 @@ globalThis.fetch = async (input, options) => {
   const path = url.pathname.slice(3);
   if (path.startsWith("genre/")) return Response.json({genres});
   if (path.endsWith("/videos")) {
+    if (path === "tv/248509/videos") return Response.json({results:[
+      {site:"YouTube",type:"Trailer",official:false,key:"kScKga6F1Dc"}
+    ]});
     if (path === "movie/4/videos") return new Response(null,{status:429,headers:{"Retry-After":"60"}});
     return Response.json({results: path === "movie/1/videos" ?
       [{site:"YouTube",type:"Trailer",official:true,key:"12345678901"}] : []});
   }
   if (path.includes("/season/")) return Response.json({episodes:[{episode_number:1,name:"Pilot " + path.at(-1),overview:"First flight"}]});
+  if (path === "tv/248509") return Response.json({
+    ...row(248509, true), name:"Baby Farm", origin_country:["NG"], genres:[],
+    recommendations:{results:[{...row(99,true),origin_country:["US"]}]}
+  });
+  if (path === "discover/tv" && url.searchParams.get("with_origin_country") === "NG") {
+    return Response.json({results:[row(248509,true), {...row(245045,true),name:"Wura",origin_country:["NG"]}]});
+  }
   const match = /^(movie|tv)\/(\d+)$/.exec(path);
   if (match) {
     const tv = match[1] === "tv";

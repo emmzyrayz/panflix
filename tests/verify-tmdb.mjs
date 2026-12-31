@@ -74,6 +74,15 @@ try {
   await page.goto("/watch/movie-2",{waitUntil:"networkidle"});
   await page.getByText("Watch Trailer").click();
   await page.locator("iframe[src^='https://www.youtube-nocookie.com/embed/abcdefghijk']").waitFor();
+  await page.goto("/title/tv-248509",{waitUntil:"networkidle"});
+  for (const route of ["title", "watch"]) {
+    await page.waitForURL("**/"+route+"/tv-248509");
+    await page.getByText("More like this").waitFor();
+    assert.equal(await page.locator(".card").count(),2);
+    await page.locator(".card").first().getByText("Wura",{exact:true}).waitFor();
+    if (route === "title") await page.getByText("Watch Trailer").click();
+  }
+  await page.locator("iframe[src^='https://www.youtube-nocookie.com/embed/kScKga6F1Dc']").waitFor();
   for (const id of [3,3,4]) {
     await page.goto("/watch/movie-"+id,{waitUntil:"networkidle"});
     await page.getByText("Watch Trailer").click();

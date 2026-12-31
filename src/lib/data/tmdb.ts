@@ -1,14 +1,16 @@
 import "server-only";
 
+import { recommendations } from "./recommendations";
 import { remoteSlug, type Card, type FeatureTitle } from "./provider";
 
 export function hasTMDB() {
   return Boolean(process.env.TMDB_API_READ_TOKEN?.trim());
 }
 
-type Media = "movie" | "tv";
+export type Media = "movie" | "tv";
 type Params = Record<string, string | number>;
-type Entry = {
+export type Entry = {
+  origin_country?: string[]; original_language?: string;
   id: number; media_type?: string; adult?: boolean; title?: string; name?: string;
   release_date?: string; first_air_date?: string; vote_average?: number;
   overview?: string; poster_path?: string | null; backdrop_path?: string | null;
@@ -17,14 +19,14 @@ type Entry = {
 type Page = { results: Entry[]; total_pages: number };
 type Season = { season_number: number; name: string; episode_count: number };
 type Episode = { episode_number: number; name: string; overview: string };
-type Person = { name: string; job?: string; character?: string; profile_path?: string | null };
-type Details = Entry & {
+type Person = { id?: number; name: string; job?: string; character?: string; profile_path?: string | null };
+export type Details = Entry & {
   credits?: { cast?: Person[]; crew?: Person[] };
   created_by?: Person[]; seasons?: Season[]; runtime?: number; vote_count?: number;
   external_ids?: { imdb_id?: string }; recommendations?: Page; similar?: Page;
-  budget?: number; revenue?: number; status?: string; original_language?: string;
-  production_countries?: {name: string}[]; networks?: {name: string}[];
-  production_companies?: {name: string}[];
+  budget?: number; revenue?: number; status?: string;
+  production_countries?: {iso_3166_1?: string; name: string}[]; networks?: {name: string}[];
+  production_companies?: {id?: number; name: string}[];
   number_of_episodes?: number; number_of_seasons?: number;
 };
 
@@ -179,28 +181,15 @@ export async function titleDetails(slug: string, requested?: number) {
   const item = feature(data, media, data.genres?.map(g => g.name) ?? []);
   const seasons = (data.seasons ?? []).filter(s => s.episode_count > 0);
   const season = seasons.find(s => s.season_number === requested) ?? seasons.find(s => s.season_number > 0) ?? seasons[0];
-  const episodes = season && requested !== undefined ? await get<{ episodes: Episode[] }>(path + "/season/" + season.season_number, {}, 21600).catch(() => null) : null;
+  const [episodes, suggestions] = await Promise.all([
+    season && requested !== undefined
+      ? get<{ episodes: Episode[] }>(path + "/season/" + season.season_number, {}, 21600).catch(() => null)
+      : null,
+    recommendations(data, media, (route, params) => get(route, params, 21600))
+  ]);
   if (data.runtime) item.length = data.runtime + " min";
   if (data.number_of_seasons) item.length = data.number_of_seasons + (data.number_of_seasons === 1 ? " season" : " seasons");
   const imdb = data.external_ids?.imdb_id;
-  const suggestions = new Map<string, Card>();
-  function addSuggestions(rows: Entry[]) {
-    for (const row of rows) {
-      if (visible(row) && row.id !== data.id) {
-        const suggestion = card(row, media);
-        suggestions.set(suggestion.slug, suggestion);
-      }
-    }
-  }
-  addSuggestions(data.recommendations?.results ?? []);
-  addSuggestions(data.similar?.results ?? []);
-  const firstGenre = data.genres?.[0]?.id;
-  if (!suggestions.size && firstGenre) {
-    const related = await get<Page>("discover/" + media, {
-      with_genres: firstGenre, include_adult: "false"
-    }).catch(() => null);
-    addSuggestions(related?.results ?? []);
-  }
   return {
     item, votes: data.vote_count ?? 0, seasons, selected: season?.season_number, episodes: episodes?.episodes ?? [],
     budget: data.budget, revenue: data.revenue, status: data.status,
@@ -213,7 +202,7 @@ export async function titleDetails(slug: string, requested?: number) {
     })) ?? [],
     directors: data.credits?.crew?.filter(p => p.job === "Director").map(p => p.name) ?? [],
     creators: data.created_by?.map(p => p.name) ?? [],
-    recommendations: Array.from(suggestions.values()).slice(0, 10)
+    recommendations: suggestions.map(row => card(row, media))
   };
 }
 

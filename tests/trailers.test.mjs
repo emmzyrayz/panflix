@@ -27,11 +27,89 @@ test("official trailer outranks teaser and unofficial trailer", async () => {
 
 test("no API request for broken TMDB responses, arbitrary YouTube clips, bad IDs, or absent keys", async () => {
   for (const value of [null, undefined, {}, [null], [{}], [{ ...trailer, key: "../bad" }],
-    [{ ...trailer, type: "Clip" }], [{ ...trailer, official: false }]]) {
+    [{ ...trailer, type: "Clip" }], [{ ...trailer, official: false, key: "bad" }],
+    [{ ...trailer, official: undefined }], [{ ...trailer, official: false, type: "Featurette" }]]) {
     assert.equal(await resolveTrailer(source(value), never), null);
   }
   assert.equal(await resolveTrailer(source([])), null);
+  assert.equal(await resolveTrailer(source([{ ...trailer, official: false }])), null);
   assert.equal(await resolveTrailer(source([]), youtubeLookup("", never)), null);
+});
+
+const unverified = (key, type = "Trailer") => ({ ...trailer, key, type, official: false });
+
+test("unofficial Nollywood trailers pass the same metadata checks without a search", async () => {
+  const rows = [
+    video("hzO2BjNna90", "Chief Daddy | Official Trailer | EbonyLife Films", 2018, "PT2M28S", "EbonyLife Films"),
+    video("5iB9aKb_IDI", "Chief Daddy | Teaser | EbonyLife Films", 2018, "PT1M", "EbonyLife Films"),
+    video("jh10b97tqJM", "Afamefuna (An Nwa Boi Story) | 2023 Nollywood Movie | Trailer | Stan Nze", 2023, "PT2M2S"),
+    video("kScKga6F1Dc", "BABY FARM OFFICIAL TRAILER", 2025, "PT2M8S"),
+    video("oPAxVbqh8cI", "The Smart Money Woman (Trailer)", 2020, "PT1M42S")
+  ];
+  const calls = [];
+  const lookup = youtubeLookup("key", async url => {
+    calls.push([url.pathname, url.searchParams.get("id")]);
+    return Response.json({items: rows});
+  });
+  for (const [name, year, media, id] of [
+    ["Chief Daddy", 2018, "movie", rows[0].id],
+    ["Áfàméfùnà: An Nwa Boi Story", 2023, "movie", rows[2].id],
+    ["Baby Farm", 2025, "tv", rows[3].id],
+    ["The Smart Money Woman", 2020, "tv", rows[4].id]
+  ]) {
+    const videos = [unverified(id), unverified(id)];
+    if (name === "Chief Daddy") videos.unshift(unverified(rows[1].id, "Teaser"));
+    const resolve = () => resolveTrailer({name, year, media, videos}, lookup);
+    assert.deepEqual(await Promise.all([resolve(), resolve()]), [id, id]);
+    assert.equal(await resolve(), id);
+  }
+  assert.deepEqual(calls, ["hzO2BjNna90,5iB9aKb_IDI", "jh10b97tqJM", "kScKga6F1Dc", "oPAxVbqh8cI"]
+    .map(ids => ["/youtube/v3/videos", ids]));
+});
+
+test("unofficial TMDB IDs reject mismatches, full films and unavailable uploads without searching", async () => {
+  const id = trailer.key;
+  const good = video(id, "Orbit 2026 Official Trailer");
+  for (const row of [
+    video(id, "Another Orbit 2026 Official Trailer"), video(id, "Orbit Official Trailer 2018"),
+    video(id, "Orbit 2026 Series Trailer"), video(id, "Orbit 2026 Trailer Reaction"),
+    video(id, good.snippet.title, 2026, "PT2H32M55S"), video(id, "Orbit 2026 Full Movie Trailer"),
+    {...good, status: {...good.status, embeddable: false}}, {...good, status: {...good.status, privacyStatus: "private"}},
+    {...good, id: teaser.key}, {...good, contentDetails: undefined}
+  ]) {
+    let now = 0;
+    const calls = [];
+    const lookup = youtubeLookup("key", async url => {
+      calls.push(url.pathname);
+      return Response.json({items:[row]});
+    }, () => now);
+    for (now of [0, day*1000-1, day*1000]) {
+      assert.equal(await resolveTrailer(source([unverified(id)]), lookup), null);
+      assert.equal(calls.length, now === day*1000 ? 2 : 1);
+    }
+    assert.deepEqual(calls, ["/youtube/v3/videos", "/youtube/v3/videos"]);
+  }
+});
+
+test("direct checks batch five IDs, prefer trailer slots and share cooldown with searches", async () => {
+  const calls = [];
+  const lookup = youtubeLookup("key", async url => {
+    calls.push([url.pathname, url.searchParams.get("id")]);
+    return new Response(null, {status:429});
+  });
+  const ids = Array.from({length:6}, (_, i) => "abcdefghij" + i);
+  const videos = [unverified(teaser.key, "Teaser"), ...ids.map(id => unverified(id))];
+  assert.equal(await resolveTrailer(source(videos), lookup), null);
+  assert.equal(await resolveTrailer(source([]), lookup), null);
+  assert.deepEqual(calls, [["/youtube/v3/videos", ids.slice(0,5).join(",")]]);
+});
+
+test("a checked teaser can replace an unsafe unofficial trailer", async () => {
+  const lookup = lookupWith([video(trailer.key, "Orbit 2026 Trailer", 2026, "PT2H"),
+    video(teaser.key, "Orbit 2026 Teaser")]);
+  const item = source([unverified(trailer.key), unverified(teaser.key, "Teaser")]);
+  assert.equal(await resolveTrailer(item, lookup), teaser.key);
+  assert.equal(await resolveTrailer({...item, name: "Different Title"}, lookup), null);
 });
 
 test("one search and one metadata batch serve parallel and cached requests", async () => {

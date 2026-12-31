@@ -5,7 +5,10 @@ export type Source = {
 };
 type Candidate = { id: string; title: string; channel: string; uploaded: number };
 type Matches = Candidate[] | null;
-type Search = (query: string) => Promise<Matches>;
+// A list of known TMDB IDs must never turn into a text search.
+type Query = string | string[];
+type Lookup = (query: Query) => Promise<Matches>;
+const batchSize = 5;
 
 function validId(id: unknown): id is string {
   return typeof id === "string" && /^[\w-]{11}$/.test(id);
@@ -53,7 +56,7 @@ function score(source: Source, video: Candidate) {
     + (years.length ? 2 : 0) + (studio ? 4 : 0) + (credit ? 3 : 0);
 }
 
-export async function resolveTrailer(source: Source, search?: Search) {
+export async function resolveTrailer(source: Source, lookup?: Lookup) {
   const { videos, name, year } = source;
   if (!Array.isArray(videos)) return null;
   const candidates = videos.filter(v => v?.site === "YouTube");
@@ -61,10 +64,17 @@ export async function resolveTrailer(source: Source, search?: Search) {
     const pick = candidates.find(v => v.type === type && v.official === true && validId(v.key));
     if (pick) return pick.key as string;
   }
-  // Any YouTube entry blocks a quota-consuming search, even a clip or a broken ID.
-  if (candidates.length || !search || !name || !year ||
+  if (!lookup || !name || !year ||
       videos.some(v => !v || typeof v.site !== "string")) return null;
-  const matches = await search(name + " " + year + " official trailer");
+  const ids = new Set<string>();
+  for (const type of ["Trailer", "Teaser"]) {
+    for (const v of candidates) {
+      if (v.type === type && v.official === false && validId(v.key)) ids.add(v.key);
+    }
+  }
+  // Even a clip, invalid ID or failed validation blocks search.list.
+  if (candidates.length && !ids.size) return null;
+  const matches = await lookup(ids.size ? [...ids].slice(0, batchSize) : name + " " + year + " official trailer");
   let best = 0;
   let id: string | null = null;
   for (const video of matches ?? []) {
@@ -102,8 +112,10 @@ export const day = 86400;
 
 // Cache the checked shortlist so different productions sharing a query still
 // apply their own TMDB evidence, without making another YouTube search.
-export function youtubeLookup(key: string, request: typeof fetch, now = Date.now): Search {
-  const recent = new Map<string, { expires: number; result: Promise<Matches> }>();
+export function youtubeLookup(key: string, request: typeof fetch, now = Date.now): Lookup {
+  type CacheEntry = { expires: number; result: Promise<Matches> };
+  const searches = new Map<string, CacheEntry>();
+  const batches = new Map<string, CacheEntry>();
   let blockedUntil = 0;
 
   async function get<T>(endpoint: "search" | "videos", params: Record<string, string>, signal: AbortSignal) {
@@ -123,14 +135,19 @@ export function youtubeLookup(key: string, request: typeof fetch, now = Date.now
     return Array.isArray(data?.items) ? data.items : null;
   }
 
-  async function lookup(query: string): Promise<Matches> {
+  async function lookup(query: Query): Promise<Matches> {
     const signal = AbortSignal.timeout(6000);
     try {
-      const hits = await get<{ id?: { videoId?: unknown } }>("search", {
-        part: "snippet", type: "video", videoEmbeddable: "true", videoSyndicated: "true",
-        videoDuration: "short", maxResults: "5", q: query, fields: "items(id/videoId)"
-      }, signal);
-      const ids = [...new Set(hits?.map(hit => hit?.id?.videoId).filter(validId))].slice(0, 5);
+      let ids: string[];
+      if (typeof query === "string") {
+        const hits = await get<{ id?: { videoId?: unknown } }>("search", {
+          part: "snippet", type: "video", videoEmbeddable: "true", videoSyndicated: "true",
+          videoDuration: "short", maxResults: String(batchSize), q: query, fields: "items(id/videoId)"
+        }, signal);
+        ids = [...new Set(hits?.map(hit => hit?.id?.videoId).filter(validId))].slice(0, batchSize);
+      } else {
+        ids = query;
+      }
       if (!ids.length) return null;
       const details = await get<Video>("videos", {
         id: ids.join(","), part: "snippet,contentDetails,status",
@@ -149,14 +166,16 @@ export function youtubeLookup(key: string, request: typeof fetch, now = Date.now
     }
   }
 
-  return async (query: string) => {
+  return async (query: Query) => {
     const time = now();
+    const recent = typeof query === "string" ? searches : batches;
+    const cacheKey = typeof query === "string" ? query : query.join(",");
     for (const [k, v] of recent) if (v.expires <= time) recent.delete(k);
-    const hit = recent.get(query);
+    const hit = recent.get(cacheKey);
     if (hit) return hit.result;
     if (!key || time < blockedUntil || recent.size >= 90) return null;
     const result = lookup(query);
-    recent.set(query, { expires: time + day * 1000, result });
+    recent.set(cacheKey, { expires: time + day * 1000, result });
     return result;
   };
 }
