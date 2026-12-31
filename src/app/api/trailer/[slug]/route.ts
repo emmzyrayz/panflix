@@ -4,7 +4,7 @@ import { hasTMDB, trailerSource } from "@/lib/data/tmdb";
 import { day, resolveTrailer, youtubeLookup } from "@/lib/data/trailers";
 
 const key = process.env.YOUTUBE_API_KEY?.trim();
-const fallback = key ? unstable_cache(youtubeLookup(key, fetch), ["panflix-youtube-v1"], {
+const fallback = key ? unstable_cache(youtubeLookup(key, fetch), ["panflix-youtube-v2"], {
   revalidate: day
 }) : undefined;
 

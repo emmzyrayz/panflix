@@ -24,6 +24,7 @@ type Details = Entry & {
   external_ids?: { imdb_id?: string }; recommendations?: Page; similar?: Page;
   budget?: number; revenue?: number; status?: string; original_language?: string;
   production_countries?: {name: string}[]; networks?: {name: string}[];
+  production_companies?: {name: string}[];
   number_of_episodes?: number; number_of_seasons?: number;
 };
 
@@ -221,5 +222,11 @@ export async function trailerSource(slug: string) {
   if (!result) return null;
   const {name, year} = card(result.data, result.media);
   const videos = await get<{ results: unknown }>(result.path + "/videos", {}, 21600);
-  return { name, year, videos: videos?.results };
+  const {media, data} = result;
+  return {
+    name, year, media, videos: videos?.results,
+    studios: [...(data.networks ?? []), ...(data.production_companies ?? [])].map(company => company.name),
+    people: [...(data.credits?.cast?.slice(0, 6) ?? []), ...(data.created_by ?? []),
+      ...(data.credits?.crew?.filter(p => p.job === "Director") ?? [])].map(person => person.name)
+  };
 }

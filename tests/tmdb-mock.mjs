@@ -22,8 +22,19 @@ globalThis.fetch = async (input, options) => {
   const headers = new Headers(options?.headers ?? input.headers);
   if (url.hostname === "www.googleapis.com") {
     if (headers.get("x-goog-api-key") !== "mock-youtube-only") throw Error("Missing YouTube auth");
-    console.log("Mock search", url.searchParams.get("q"));
-    return Response.json({items: url.searchParams.get("q").includes("Film 2") ? [{id:{videoId:"abcdefghijk"}}] : []});
+    if (url.pathname.endsWith("/videos")) {
+      const ids = url.searchParams.get("id").split(",");
+      return Response.json({items:ids.map(id=>({
+        id, snippet:{title:id==="abcdefghijk" ? "Film 2 (2025) Official Trailer" : "Film 3 (2025) Official Trailer",
+          publishedAt:"2025-01-07T00:00:00Z",channelTitle:"Studio",liveBroadcastContent:"none"},
+        status:{embeddable:true,privacyStatus:"public",uploadStatus:"processed"},
+        contentDetails:{duration:id==="abcdefghijk" ? "PT1M42S" : "PT2H32M55S"}
+      }))});
+    }
+    const query = url.searchParams.get("q");
+    console.log("Mock search", query);
+    const ids = query.includes("Film 2") ? ["fullfilm123","abcdefghijk"] : ["fullfilm123"];
+    return Response.json({items:ids.map(videoId=>({id:{videoId}}))});
   }
   if (url.hostname !== "api.themoviedb.org" || headers.get("authorization") !== "Bearer " + process.env.TMDB_API_READ_TOKEN) {
     throw Error("Unexpected outbound request in mock test");

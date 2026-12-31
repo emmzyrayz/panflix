@@ -78,6 +78,8 @@ try {
     await page.goto("/watch/movie-"+id,{waitUntil:"networkidle"});
     await page.getByText("Watch Trailer").click();
     await page.getByText("Search Trailer on YouTube").waitFor();
+    assert.equal(await page.getByText("Search Trailer on YouTube").getAttribute("href"),
+      "https://www.youtube.com/results?search_query=Film%20"+id+"%202025%20official%20trailer");
     assert.equal(await page.locator("iframe").count(),0);
   }
   assert.deepEqual(errors,[]);
