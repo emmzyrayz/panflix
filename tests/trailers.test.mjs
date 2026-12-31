@@ -4,7 +4,7 @@ import { day, resolveTrailer, youtubeLookup } from "../src/lib/data/trailers.ts"
 
 const trailer = { site: "YouTube", official: true, type: "Trailer", key: "abcdefghijk" };
 const teaser = { ...trailer, type: "Teaser", key: "12345678901" };
-const source = videos => ({ name: "Orbit", year: 2026, media: "movie", videos });
+const source = videos => ({ tmdbId: 1, name: "Orbit", year: 2026, media: "movie", videos });
 const never = async () => assert.fail("unexpected YouTube API request");
 
 function video(id, title, year = 2026, duration = "PT2M15S", channelTitle = "Studio") {
@@ -18,6 +18,116 @@ function lookupWith(rows) {
   return youtubeLookup("key", async url => Response.json({items: url.pathname.endsWith("/search")
     ? rows.map(row => ({id:{videoId:row.id}})) : rows}));
 }
+
+const overrides = [
+  ["movie", 1002450, "The Wildflower", 2022, video("tWAa_wKRnW4", "The Wildflower (2022) | Official Trailer", 2022)],
+  ["movie", 1007216, "Deep Cover", 2020, video("wILFLE-Pg6g", "Deep Cover (Official Trailer)", 2021, "PT1M34S")],
+  ["tv", 223646, "The Plan", 2023, video("B2X2ljh98Ak", "THE PLAN OFFICIAL TRAILER - COMING TO NETFLIX FEB 3", 2023, "PT1M1S")],
+  ["movie", 1127135, "Cordelia", 2021, video("VRXOyUHXfbU", "CORDELIA | OFFICIAL TRAILER", 2025, "PT2M")],
+  ["tv", 262412, "Abattoir", 2020, video("krVY6ElRnt0", "ABATTOIR (OFFICIAL TRAILER)", 2020, "PT58S")],
+  ["tv", 279364, "Tinsel", 2008, video("FWHQq2HCQCE", "Tinsel – Season 1 Promo | Multichoice Studios", 2018, "PT46S")]
+];
+
+for (const [media, tmdbId, name, year, row] of overrides) {
+  test(name + " uses only its verified ID, even after a cached miss", async () => {
+    const item = {media, tmdbId, name, year, videos:[]};
+    const calls = [];
+    const lookup = youtubeLookup("key", async url => {
+      calls.push([url.pathname, url.searchParams.get("id")]);
+      return Response.json({items: url.pathname.endsWith("/search") ? [] : [row]});
+    });
+    // Simulate the same title query being cached before curation.
+    assert.equal(await lookup(name+" "+year+" official trailer"), null);
+    calls.length = 0;
+    assert.deepEqual(await Promise.all([resolveTrailer(item,lookup),resolveTrailer(item,lookup)]),[row.id,row.id]);
+    assert.deepEqual(calls,[["/youtube/v3/videos",row.id]]);
+    assert.equal(await resolveTrailer({...item, videos:undefined},lookup),row.id);
+    assert.equal(await resolveTrailer(item),null);
+    // The same numeric ID in the other TMDB namespace must take the normal path.
+    assert.equal(await resolveTrailer({...item,media:media==="tv"?"movie":"tv",videos:[trailer]},never),trailer.key);
+  });
+}
+
+const tinsel = {media:"tv",tmdbId:279364,name:"Tinsel",year:2008,videos:[]};
+const promo = overrides[5][4];
+
+test("the Tinsel season 1 promo is not eligible for automatic matching", async () => {
+  const alternate = video(teaser.key,"Tinsel Season 1 Promo 2008",2008,"PT46S");
+  assert.equal(await resolveTrailer({...tinsel,tmdbId:9},lookupWith([promo, alternate])),null);
+  assert.equal(await resolveTrailer(tinsel,lookupWith([alternate])),null);
+});
+
+test("curated availability is rechecked after both a success and a miss", async () => {
+  const calls = [];
+  let available = false;
+  const lookup = youtubeLookup("key",async url => {
+    calls.push(url.pathname);
+    return Response.json({items:available ? [promo] : []});
+  });
+  const item = {...tinsel,videos:[{...trailer,key:promo.id},teaser]};
+  assert.equal(await lookup([promo.id]),null);
+  available = true;
+  assert.equal(await resolveTrailer(item,lookup),promo.id);
+  available = false;
+  assert.equal(await resolveTrailer(item,lookup),teaser.key);
+  available = true;
+  assert.equal(await resolveTrailer(item,lookup),promo.id);
+  assert.deepEqual(calls,Array(4).fill("/youtube/v3/videos"));
+});
+
+test("missing, private, blocked, live or full-length overrides cannot re-enter via TMDB", async () => {
+  const item = {...tinsel,videos:[{...trailer,key:promo.id},{...trailer,key:promo.id,official:false}]};
+  for (const rows of [
+    [], [{...promo,status:{...promo.status,privacyStatus:"private"}}],
+    [{...promo,status:{...promo.status,embeddable:false}}],
+    [{...promo,status:{...promo.status,uploadStatus:"deleted"}}],
+    [{...promo,snippet:{...promo.snippet,liveBroadcastContent:"live"}}],
+    [{...promo,contentDetails:{duration:"PT1H45M"}}], [{...promo,status:undefined}]
+  ]) {
+    assert.equal(await resolveTrailer(item,lookupWith(rows)),null);
+    assert.equal(await resolveTrailer({...item,videos:[...item.videos,teaser]},lookupWith(rows)),teaser.key);
+  }
+  assert.equal(await resolveTrailer(item),null);
+});
+
+test("a failed override cannot reappear from a cached search, but an eligible alternate can", async () => {
+  const [media,tmdbId,name,year,row] = overrides[0];
+  const item = {media,tmdbId,name,year,videos:[]};
+  for (const alternate of [false,true]) {
+    const rows = [row];
+    if (alternate) rows.push(video(teaser.key,"The Wildflower 2022 Trailer",2022));
+    const calls = [];
+    let unavailable = false;
+    const lookup = youtubeLookup("key",async url => {
+      calls.push(url.pathname);
+      if (url.pathname.endsWith("/search")) return Response.json({items:rows.map(v=>({id:{videoId:v.id}}))});
+      return Response.json({items:unavailable ? [] : rows});
+    });
+    await lookup(name+" "+year+" official trailer");
+    unavailable = true;
+    assert.equal(await resolveTrailer(item,lookup),alternate ? teaser.key : null);
+    assert.deepEqual(calls,["/youtube/v3/search","/youtube/v3/videos","/youtube/v3/videos"]);
+  }
+});
+
+test("curated checks respect YouTube cooldown and fail closed on errors", async () => {
+  const calls = [];
+  const lookup = youtubeLookup("key",async url => {
+    calls.push(url.pathname);
+    return new Response(null,{status:429});
+  });
+  assert.equal(await resolveTrailer(tinsel,lookup),null);
+  assert.equal(await resolveTrailer({...tinsel,videos:[trailer]},lookup),trailer.key);
+  assert.deepEqual(calls,["/youtube/v3/videos"]);
+});
+
+test("the three external-only titles never request YouTube or embed unverified IDs", async () => {
+  for (const [media,tmdbId] of [["movie",527593],["tv",298163],["tv",305098]]) {
+    for (const videos of [[],[trailer]]) {
+      assert.equal(await resolveTrailer({...source(videos),media,tmdbId},never),null);
+    }
+  }
+});
 
 test("official trailer outranks teaser and unofficial trailer", async () => {
   const list = [{ ...trailer, official: false, key: "ZZZZZZZZZZZ" }, teaser, trailer];

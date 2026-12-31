@@ -84,6 +84,16 @@ try {
     if (route === "title") await page.getByText("Watch Trailer").click();
   }
   await page.locator("iframe[src^='https://www.youtube-nocookie.com/embed/kScKga6F1Dc']").waitFor();
+  await page.goto("/watch/tv-279364",{waitUntil:"networkidle"});
+  assert.equal(await page.locator("iframe").count(),0);
+  await page.getByText("Watch Trailer").click();
+  await page.locator("iframe[src^='https://www.youtube-nocookie.com/embed/FWHQq2HCQCE']").waitFor();
+  await page.goto("/watch/movie-1007216",{waitUntil:"networkidle"});
+  await page.getByText("Watch Trailer").click();
+  await page.getByText("No trailer available here.").waitFor();
+  assert.equal(await page.locator("iframe").count(),0);
+  assert.equal(await page.getByText("Search Trailer on YouTube").getAttribute("href"),
+    "https://www.youtube.com/results?search_query=Deep%20Cover%202020%20official%20trailer");
   for (const id of [3,3,4]) {
     await page.goto("/watch/movie-"+id,{waitUntil:"networkidle"});
     await page.getByText("Watch Trailer").click();

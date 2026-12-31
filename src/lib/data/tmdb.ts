@@ -210,10 +210,12 @@ export async function trailerSource(slug: string) {
   const result = await details(slug);
   if (!result) return null;
   const {name, year} = card(result.data, result.media);
-  const videos = await get<{ results: unknown }>(result.path + "/videos", {}, 21600);
+  // An unavailable TMDB video list must not enable search, but a verified
+  // title can still use its independently checked curated ID.
+  const videos = await get<{ results: unknown }>(result.path + "/videos", {}, 21600).catch(() => null);
   const {media, data} = result;
   return {
-    name, year, media, videos: videos?.results,
+    tmdbId: data.id, name, year, media, videos: videos?.results,
     studios: [...(data.networks ?? []), ...(data.production_companies ?? [])].map(company => company.name),
     people: [...(data.credits?.cast?.slice(0, 6) ?? []), ...(data.created_by ?? []),
       ...(data.credits?.crew?.filter(p => p.job === "Director") ?? [])].map(person => person.name)

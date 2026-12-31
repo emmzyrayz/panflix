@@ -24,6 +24,15 @@ globalThis.fetch = async (input, options) => {
     if (headers.get("x-goog-api-key") !== "mock-youtube-only") throw Error("Missing YouTube auth");
     if (url.pathname.endsWith("/videos")) {
       const ids = url.searchParams.get("id").split(",");
+      if (ids[0] === "FWHQq2HCQCE" || ids[0] === "wILFLE-Pg6g") {
+        const promo = ids[0] === "FWHQq2HCQCE";
+        return Response.json({items:[{
+          id:ids[0], snippet:{title:promo ? "Tinsel – Season 1 Promo" : "Deep Cover (Official Trailer)",
+            publishedAt:promo ? "2018-07-02T00:00:00Z" : "2021-02-12T00:00:00Z",liveBroadcastContent:"none"},
+          status:{embeddable:promo,privacyStatus:"public",uploadStatus:"processed"},
+          contentDetails:{duration:promo ? "PT46S" : "PT1M34S"}
+        }]});
+      }
       return Response.json({items:ids.map(id=>({
         id, snippet:{title:id==="kScKga6F1Dc" ? "BABY FARM OFFICIAL TRAILER" :
           id==="abcdefghijk" ? "Film 2 (2025) Official Trailer" : "Film 3 (2025) Official Trailer",
@@ -43,6 +52,10 @@ globalThis.fetch = async (input, options) => {
   const path = url.pathname.slice(3);
   if (path.startsWith("genre/")) return Response.json({genres});
   if (path.endsWith("/videos")) {
+    // A stale TMDB record must not put the unembeddable override back in the player.
+    if (path === "movie/1007216/videos") return Response.json({results:[
+      {site:"YouTube",type:"Trailer",official:true,key:"wILFLE-Pg6g"}
+    ]});
     if (path === "tv/248509/videos") return Response.json({results:[
       {site:"YouTube",type:"Trailer",official:false,key:"kScKga6F1Dc"}
     ]});
@@ -51,6 +64,8 @@ globalThis.fetch = async (input, options) => {
       [{site:"YouTube",type:"Trailer",official:true,key:"12345678901"}] : []});
   }
   if (path.includes("/season/")) return Response.json({episodes:[{episode_number:1,name:"Pilot " + path.at(-1),overview:"First flight"}]});
+  if (path === "tv/279364") return Response.json({...row(279364,true),name:"Tinsel",first_air_date:"2008-01-01"});
+  if (path === "movie/1007216") return Response.json({...row(1007216),title:"Deep Cover",release_date:"2020-01-01"});
   if (path === "tv/248509") return Response.json({
     ...row(248509, true), name:"Baby Farm", origin_country:["NG"], genres:[],
     recommendations:{results:[{...row(99,true),origin_country:["US"]}]}

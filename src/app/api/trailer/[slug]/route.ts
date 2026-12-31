@@ -1,12 +1,16 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { hasTMDB, trailerSource } from "@/lib/data/tmdb";
-import { day, resolveTrailer, youtubeLookup } from "@/lib/data/trailers";
+import { day, resolveTrailer, youtubeLookup, type Lookup } from "@/lib/data/trailers";
+
+function createLookup(apiKey: string): Lookup {
+  const direct = youtubeLookup(apiKey, fetch);
+  const cached = unstable_cache(direct, ["panflix-youtube-v2"], { revalidate: day });
+  return query => typeof query === "string" || Array.isArray(query) ? cached(query) : direct(query);
+}
 
 const key = process.env.YOUTUBE_API_KEY?.trim();
-const fallback = key ? unstable_cache(youtubeLookup(key, fetch), ["panflix-youtube-v2"], {
-  revalidate: day
-}) : undefined;
+const fallback = key ? createLookup(key) : undefined;
 
 export async function POST(request: Request, { params }: { params: Promise<{slug: string}> }) {
   // Next may normalize the internal request URL to localhost. Compare the

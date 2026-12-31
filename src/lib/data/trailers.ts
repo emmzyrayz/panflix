@@ -1,14 +1,28 @@
 // Only server-sourced TMDB metadata may form a search query.
 export type Source = {
-  name: string; year: number; media: "movie" | "tv"; videos: unknown;
+  tmdbId: number; name: string; year: number; media: "movie" | "tv"; videos: unknown;
   studios?: string[]; people?: string[];
 };
 type Candidate = { id: string; title: string; channel: string; uploaded: number };
 type Matches = Candidate[] | null;
 // A list of known TMDB IDs must never turn into a text search.
 type Query = string | string[];
-type Lookup = (query: Query) => Promise<Matches>;
+export type Lookup = (query: Query | { curatedId: string }) => Promise<Matches>;
 const batchSize = 5;
+
+// Only these exact pairs bypass automatic title/year scoring. A null entry
+// intentionally keeps the external link until an embeddable trailer is verified.
+const curated = new Map<string, string | null>([
+  ["movie-1002450", "tWAa_wKRnW4"], // The Wildflower
+  ["movie-1007216", "wILFLE-Pg6g"], // Deep Cover
+  ["tv-223646", "B2X2ljh98Ak"],     // The Plan
+  ["movie-1127135", "VRXOyUHXfbU"], // Cordelia
+  ["tv-262412", "krVY6ElRnt0"],     // Abattoir
+  ["tv-279364", "FWHQq2HCQCE"],     // Tinsel, season 1 promo only
+  ["movie-527593", null],            // The Antique
+  ["tv-298163", null],               // Doctors' Quarters
+  ["tv-305098", null]                // Things Fall Apart
+]);
 
 function validId(id: unknown): id is string {
   return typeof id === "string" && /^[\w-]{11}$/.test(id);
@@ -58,10 +72,18 @@ function score(source: Source, video: Candidate) {
 
 export async function resolveTrailer(source: Source, lookup?: Lookup) {
   const { videos, name, year } = source;
+  const override = curated.get(source.media + "-" + source.tmdbId);
+  if (override === null) return null;
+  if (override && lookup) {
+    const checked = await lookup({ curatedId: override }).catch(() => null);
+    if (checked?.some(video => video.id === override)) return override;
+  }
+  // A failed override can also appear in TMDB or an older cached shortlist.
+  // Exclude it from every fallback, including the trusted official path.
   if (!Array.isArray(videos)) return null;
   const candidates = videos.filter(v => v?.site === "YouTube");
   for (const type of ["Trailer", "Teaser"]) {
-    const pick = candidates.find(v => v.type === type && v.official === true && validId(v.key));
+    const pick = candidates.find(v => v.type === type && v.official === true && validId(v.key) && v.key !== override);
     if (pick) return pick.key as string;
   }
   if (!lookup || !name || !year ||
@@ -69,7 +91,7 @@ export async function resolveTrailer(source: Source, lookup?: Lookup) {
   const ids = new Set<string>();
   for (const type of ["Trailer", "Teaser"]) {
     for (const v of candidates) {
-      if (v.type === type && v.official === false && validId(v.key)) ids.add(v.key);
+      if (v.type === type && v.official === false && validId(v.key) && v.key !== override) ids.add(v.key);
     }
   }
   // Even a clip, invalid ID or failed validation blocks search.list.
@@ -78,6 +100,7 @@ export async function resolveTrailer(source: Source, lookup?: Lookup) {
   let best = 0;
   let id: string | null = null;
   for (const video of matches ?? []) {
+    if (video.id === override) continue;
     const points = score(source, video);
     if (points > best) {
       best = points;
@@ -116,6 +139,7 @@ export function youtubeLookup(key: string, request: typeof fetch, now = Date.now
   type CacheEntry = { expires: number; result: Promise<Matches> };
   const searches = new Map<string, CacheEntry>();
   const batches = new Map<string, CacheEntry>();
+  const pending = new Map<string, Promise<Matches>>();
   let blockedUntil = 0;
 
   async function get<T>(endpoint: "search" | "videos", params: Record<string, string>, signal: AbortSignal) {
@@ -166,8 +190,18 @@ export function youtubeLookup(key: string, request: typeof fetch, now = Date.now
     }
   }
 
-  return async (query: Query) => {
+  return async query => {
     const time = now();
+    if (typeof query !== "string" && !Array.isArray(query)) {
+      // Share concurrent clicks only. Recheck availability on the next click.
+      const { curatedId } = query;
+      if (!key || time < blockedUntil || !validId(curatedId)) return null;
+      const current = pending.get(curatedId);
+      if (current) return current;
+      const result = lookup([curatedId]).finally(() => pending.delete(curatedId));
+      pending.set(curatedId, result);
+      return result;
+    }
     const recent = typeof query === "string" ? searches : batches;
     const cacheKey = typeof query === "string" ? query : query.join(",");
     for (const [k, v] of recent) if (v.expires <= time) recent.delete(k);
