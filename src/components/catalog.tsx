@@ -3,59 +3,66 @@
 import Link from "@/components/link";
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Check, ChevronLeft, ChevronRight, Film, Flame, History, Info, Play, Star, Tv, type LucideIcon } from "lucide-react";
-import { catalog, duration, featured, trending, type Title } from "@/lib/data/provider";
+import { catalog, duration, featured, remoteSlug, trending, type Card, type FeatureTitle } from "@/lib/data/provider";
+import { Trailer } from "./trailer";
 import { save, useGuest } from "@/lib/guest";
 
-export function Art({item, wide = false}: {item: Title; wide?: boolean}) {
+export function Art({item, wide = false}: {item: Card & {backdrop?: string}; wide?: boolean}) {
   const [failed, setFailed] = useState(false);
-  const banner = wide && featured.includes(item.slug);
-  return failed ? <span className="fallback">{item.name}</span> :
-    // Already-sized local WebPs. Keep the player and rails free of image loader runtime.
+  const banner = wide && (item.backdrop || featured.includes(item.slug));
+  const path = wide && item.backdrop || item.poster;
+  const src = remoteSlug(item.slug) ? path && "https://image.tmdb.org/t/p/" + (banner ? "w1280" : "w342") + path :
+    "/art/" + item.slug + (banner ? "-wide" : "") + ".webp";
+  return failed || !src ? <span className="fallback">{item.name}</span> :
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={"/art/" + item.slug + (banner ? "-wide" : "") + ".webp"} alt=""
+    <img src={src} alt=""
       loading={wide ? "eager" : "lazy"} fetchPriority={wide ? "high" : "auto"}
       className={banner ? "banner-art" : "poster-art"} onError={() => setFailed(true)}/>;
 }
 
-function SaveButton({item}: {item: Title}) {
+function SaveButton({item}: {item: Card}) {
   const active = useGuest().saved.includes(item.slug);
   const label = (active ? "Remove " : "Save ") + item.name + (active ? " from watchlist" : " to watchlist");
-  return <button type="button" className="save square" onClick={() => save(item.slug)} aria-pressed={active} aria-label={label} title={label}>
+  return <button type="button" className="save square" onClick={() => save(item.slug, item)} aria-pressed={active} aria-label={label} title={label}>
     {active ? <Check/> : <Bookmark/>}
   </button>;
 }
 
-export function Feature({detail}: {detail?: Title}) {
+export function Feature({detail, highlights}: {detail?: FeatureTitle; highlights?: FeatureTitle[]}) {
   const [index, setIndex] = useState(0);
-  const item = detail ?? catalog.find(featured[index] ?? "");
+  const slides = highlights ?? featured.flatMap(id => catalog.find(id) ?? []);
+  const item = detail ?? slides[index] ?? slides[0];
   if (!item) return null;
+  const live = remoteSlug(item.slug);
+  const local = !live && catalog.find(item.slug);
+  const length = local ? duration(local) : item.length;
   const series = item.kind === "Series";
   const target = "/title/" + item.slug;
-  return <section className={"feature " + (featured.includes(item.slug) ? "" : "portrait")} aria-label={detail ? "Title details" : "Featured"}>
+  return <section className={"feature " + (item.backdrop || featured.includes(item.slug) ? "" : "portrait")} aria-label={detail ? "Title details" : "Featured"}>
     <div className="hero-image" key={item.slug}><Art item={item} wide/></div>
     <div className="hero-copy" aria-live="polite">
       <p className="eyebrow">{!detail && "Featured "}{item.kind}</p>
       <h1 className={item.slug === "orbit" ? "orbit" : ""}>{item.name}</h1>
       <div className="metadata">
-        <span className="rating"><Star fill="currentColor"/>{item.score.toFixed(1)}</span>
-        <span>{item.year}</span><span>{duration(item)}</span><span>{item.genres.join(" / ")}</span>
+        <span className="rating"><Star fill="currentColor"/>{live && "TMDB "}{item.score ? item.score.toFixed(1) : "Unrated"}</span>
+        {!!item.year && <span>{item.year}</span>}{length && <span>{length}</span>}{!!item.genres.length && <span>{item.genres.join(" / ")}</span>}
       </div>
       <p className="summary">{item.summary}</p>
       <div className="actions">
-        <Link className="button primary" href={series ? (detail ? "#episodes" : target + "#episodes") : "/watch/" + item.slug}>
+        {live ? <Trailer slug={item.slug}/> : <Link className="button primary" href={series ? (detail ? "#episodes" : target + "#episodes") : "/watch/" + item.slug}>
           <Play size={18} fill="currentColor"/>{series ? "Episodes" : "Play preview"}
-        </Link>
+        </Link>}
         {!detail && <Link href={target} className="button secondary"><Info size={19}/>Details</Link>}
         <SaveButton item={item}/>
       </div>
     </div>
     {!detail && <div className="dots">
-      {featured.map((id, i) => <button key={id} aria-label={"Feature " + catalog.find(id)?.name} aria-pressed={index === i} onClick={() => setIndex(i)}/>)}
+      {slides.map((slide, i) => <button key={slide.slug} aria-label={"Feature " + slide.name} aria-pressed={index === i} onClick={() => setIndex(i)}/>)}
     </div>}
   </section>;
 }
 
-export function Cards({items, resume = false}: {items: readonly Title[]; resume?: boolean}) {
+export function Cards({items, resume = false}: {items: readonly Card[]; resume?: boolean}) {
   const { progress } = useGuest();
   return items.map(item => {
     const last = resume && progress.find(p => p.slug === item.slug);
@@ -64,7 +71,7 @@ export function Cards({items, resume = false}: {items: readonly Title[]; resume?
       <Link href={url}>
         <div className="cover"><Art item={item}/></div>
         <h3>{item.name}</h3>
-        <p className="text-muted text-sm">{last ? "Resume at " + last.seconds + "s" : item.year + " · " + item.kind}</p>
+        <p className="text-muted text-sm">{last ? "Resume at " + last.seconds + "s" : [item.year || "", item.kind].filter(Boolean).join(" · ")}</p>
       </Link>
       <SaveButton item={item}/>
     </article>;
@@ -72,7 +79,7 @@ export function Cards({items, resume = false}: {items: readonly Title[]; resume?
 }
 
 export function Rail({name, items, href, icon: Icon, resume}: {
-  name: string; items: readonly Title[]; href: string; icon: LucideIcon; resume?: boolean
+  name: string; items: readonly Card[]; href: string; icon: LucideIcon; resume?: boolean
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({start: true, end: false});
@@ -110,8 +117,13 @@ export function Rail({name, items, href, icon: Icon, resume}: {
   </section>;
 }
 
-export function Discover() {
+export function Discover({live}: {live?: {highlights: FeatureTitle[]; rails: {name: string; list: string; items: Card[]}[]}}) {
   const { progress } = useGuest();
+  if (live) return <>
+    <Feature highlights={live.highlights}/>
+    {live.rails.map(row => row.items.length > 0 && <Rail key={row.list} name={row.name} items={row.items}
+      href={"/search?list=" + row.list} icon={row.list === "trending" ? Flame : row.list === "series" ? Tv : Film}/>)}
+  </>;
   const recent = progress.flatMap(p => catalog.find(p.slug) ?? []);
   return <>
     <Feature/>

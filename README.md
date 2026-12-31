@@ -1,14 +1,16 @@
 # PanFlix
 
-PanFlix is a frontend for discovering movies and series, saving titles and trying a simulated preview. All sixteen titles are fictional. Artwork is bundled locally, and the player uses a still image with a 30-second timer.
+PanFlix is a movie and series discovery app. It uses TMDB for title details, ratings and recommendations. Watch Trailer loads a YouTube embed on demand. With no TMDB token, the app uses 16 fictional titles, local artwork and a simulated 30-second preview.
 
 See the [design selection report](docs/panflix-design-report.md) and [audit handoff](docs/claude-audit-handoff.md).
 
 ## Local development
 
-Run `pnpm install --frozen-lockfile`, then `pnpm dev`. The project needs no credentials or environment files.
+Run `pnpm install --frozen-lockfile`, then `pnpm dev`. The local demo needs no credentials. To use the live catalog, set `TMDB_API_READ_TOKEN` in the server environment or ignored `.env.local`. Optionally add `YOUTUBE_API_KEY` for cached trailer searches when TMDB lists no YouTube video. Restart the server after changes. Keep both values server-only.
 
-For production checks, run `pnpm typecheck`, `pnpm lint` and `pnpm build`. Start the production server with `pnpm start -H 127.0.0.1 -p 3417` and run `pnpm verify` in another terminal. The Playwright script uses installed Chrome by default. Set `BROWSER_CHANNEL` to `msedge` to use Edge. Screenshots and measurements are ignored under `.review/`.
+This product uses the TMDB API but is not endorsed or certified by TMDB. See the [TMDB attribution and licensing requirements](https://developer.themoviedb.org/docs/faq).
+
+For production checks, run `pnpm test`, `pnpm typecheck`, `pnpm lint` and `pnpm build`. Without a TMDB token, start the production server with `pnpm start -H 127.0.0.1 -p 3417` and run `pnpm verify` in another terminal. The Playwright script uses installed Chrome by default. Set `BROWSER_CHANNEL` to `msedge` to use Edge. Screenshots and measurements are ignored under `.review/`. The audit handoff includes the separate mocked TMDB browser test.
 
 ## Original repository
 

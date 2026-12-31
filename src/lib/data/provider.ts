@@ -1,13 +1,24 @@
 export type Kind = "Movie" | "Series";
 export type Genre = "Action" | "Drama" | "Sci-Fi" | "Thriller" | "Comedy" | "Fantasy" | "Adventure" | "Romance";
-export type Title = {
+export type Card = {
   slug: string;
   name: string;
   year: number;
+  kind: Kind;
+  poster?: string;
+};
+export type FeatureTitle = Card & {
   score: number;
-  genres: Genre[];
+  genres: string[];
   summary: string;
-} & ({ kind: "Movie"; runtime: string } | { kind: "Series"; seasons: string[][] });
+  backdrop?: string;
+  length?: string;
+};
+export type Title = FeatureTitle & ({ kind: "Movie"; runtime: string } | { kind: "Series"; seasons: string[][] });
+
+export function remoteSlug(slug: string) {
+  return /^(movie|tv)-[1-9]\d{0,9}$/.test(slug);
+}
 
 export interface CatalogProvider {
   list(): readonly Title[];
