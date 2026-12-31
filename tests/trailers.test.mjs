@@ -25,7 +25,12 @@ const overrides = [
   ["tv", 223646, "The Plan", 2023, video("B2X2ljh98Ak", "THE PLAN OFFICIAL TRAILER - COMING TO NETFLIX FEB 3", 2023, "PT1M1S")],
   ["movie", 1127135, "Cordelia", 2021, video("VRXOyUHXfbU", "CORDELIA | OFFICIAL TRAILER", 2025, "PT2M")],
   ["tv", 262412, "Abattoir", 2020, video("krVY6ElRnt0", "ABATTOIR (OFFICIAL TRAILER)", 2020, "PT58S")],
-  ["tv", 279364, "Tinsel", 2008, video("FWHQq2HCQCE", "Tinsel – Season 1 Promo | Multichoice Studios", 2018, "PT46S")]
+  ["tv", 279364, "Tinsel", 2008, video("FWHQq2HCQCE", "Tinsel – Season 1 Promo | Multichoice Studios", 2018, "PT46S")],
+  ["movie", 1007088, "The Griot", 2021, video("vtB2T5bPfsQ", "THE GRIOT [An Adeoluwa Owu Film] First Teaser", 2020, "PT1M", "Degzy Films")],
+  ["movie", 986444, "Breaded Life", 2021, video("Z8Mv0jVeCV0", "Breadedlife : official Movie Trailer in cinemas nationwide fromApril 16", 2021, "PT2M15S", "BIODUNSTEPHEN TV")],
+  ["movie", 1210733, "Malaika", 2023, video("28HWl8ZNUPw", "Trailer Malaika | Nollywood Movie | Toyin Abraham", 2023, "PT1M8S", "Black Media Brands Studios")],
+  ["movie", 642803, "Òlòtūré", 2019, video("hR7eGhTnOxw", "Oloture | Official Trailer | Netflix", 2020, "PT1M42S", "EbonyLife Films")],
+  ["tv", 303978, "ETiTi", 2025, video("QwXXanTf3Ck", "ETITI (OFFICIAL TRAILER)", 2025, "PT1M17S", "Basketmouth")]
 ];
 
 for (const [media, tmdbId, name, year, row] of overrides) {
@@ -45,6 +50,14 @@ for (const [media, tmdbId, name, year, row] of overrides) {
     assert.equal(await resolveTrailer(item),null);
     // The same numeric ID in the other TMDB namespace must take the normal path.
     assert.equal(await resolveTrailer({...item,media:media==="tv"?"movie":"tv",videos:[trailer]},never),trailer.key);
+  });
+
+  test(name + " excludes a failed override from TMDB and permits a different teaser", async () => {
+    const videos = [{...trailer,key:row.id}, {...trailer,key:row.id,official:false}];
+    const item = {media, tmdbId, name, year, videos};
+    const blocked = lookupWith([{...row,status:{...row.status,embeddable:false}}]);
+    assert.equal(await resolveTrailer(item,blocked),null);
+    assert.equal(await resolveTrailer({...item,videos:[...videos,teaser]},blocked),teaser.key);
   });
 }
 
@@ -121,12 +134,13 @@ test("curated checks respect YouTube cooldown and fail closed on errors", async 
   assert.deepEqual(calls,["/youtube/v3/videos"]);
 });
 
-test("the three external-only titles never request YouTube or embed unverified IDs", async () => {
-  for (const [media,tmdbId] of [["movie",527593],["tv",298163],["tv",305098]]) {
+test("external-only titles including Dérè never request YouTube or embed unverified IDs", async () => {
+  for (const [media,tmdbId] of [["movie",527593],["tv",298163],["tv",305098],["tv",207907]]) {
     for (const videos of [[],[trailer]]) {
       assert.equal(await resolveTrailer({...source(videos),media,tmdbId},never),null);
     }
   }
+  assert.equal(await resolveTrailer({...source([trailer]),media:"movie",tmdbId:207907},never),trailer.key);
 });
 
 test("official trailer outranks teaser and unofficial trailer", async () => {

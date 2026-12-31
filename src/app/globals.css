@@ -106,12 +106,30 @@ kbd { border: 1px solid var(--line); border-radius: .35rem; padding: .04rem .47r
 /* Featured title */
 .feature { background: #0c131f; color: #fff; border-radius: 1.1rem; position: relative; overflow: hidden; isolation: isolate; }
 .hero-image { position: relative; aspect-ratio: 1.86; animation: reveal .2s ease-out; }
+.backdrop { position: absolute; inset: 0; transition: opacity .85s ease-in-out; }
+.backdrop[aria-hidden=true] { opacity: 0; }
 .hero-image img { object-fit: cover; object-position: 80% center; }
 .banner-art, .poster-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-image::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 68%, #0c131f); }
 .portrait .hero-image { aspect-ratio: 1.35; }
 .portrait .hero-image img { object-position: center 30%; }
-.hero-copy { position: relative; padding: 0 1.1rem 1.4rem; }
+.hero-copy { position: relative; display: grid; padding: 0 1.1rem 1.4rem; }
+/* Reserve the tallest slide's space so the catalog stays still during rotation. */
+.feature-text { grid-area: 1 / 1; min-width: 0; align-self: center; }
+.feature-text[inert] {
+  opacity: 0;
+  transform: translateY(-1.2rem);
+  transition: opacity .25s ease-in, transform .3s ease-in;
+}
+.feature-text:not([inert]):not(:only-child) {
+  transform-origin: left center;
+  animation: feature-in .65s .22s backwards;
+}
+@keyframes feature-in {
+  0% { opacity: 0; transform: translateY(1.5rem) scale(1); }
+  65% { opacity: 1; transform: translateY(-.22rem) scale(1.008); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
 .eyebrow, .label { font-size: .75rem; letter-spacing: .15em; text-transform: uppercase; font-weight: 700; }
 .eyebrow { display: flex; align-items: center; gap: .625rem; color: #74ccff; }
 .eyebrow::before { content: ""; width: 1.65rem; height: 2px; background: currentColor; }
@@ -127,7 +145,7 @@ kbd { border: 1px solid var(--line); border-radius: .35rem; padding: .04rem .47r
 .save[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
 .dots { display: flex; justify-content: center; padding-bottom: .3rem; }
 .dots button { display: grid; place-items: center; }
-.dots button::before { content: ""; background: #c4ccda; width: .48rem; height: .48rem; border-radius: 1rem; }
+.dots button[aria-pressed]::before { content: ""; background: #c4ccda; width: .48rem; height: .48rem; border-radius: 1rem; transition: width .3s ease, background-color .3s ease; }
 .dots button[aria-pressed=true]::before { width: 1.65rem; background: #49baff; }
 @keyframes reveal { from { opacity: 0; } to { opacity: 1; } }
 
@@ -228,7 +246,7 @@ kbd { border: 1px solid var(--line); border-radius: .35rem; padding: .04rem .47r
   .portrait .hero-image { left: 53%; }
   .portrait .hero-image::after { background: linear-gradient(90deg,#0c131f,transparent 35%); }
   .portrait .hero-copy { width: 53%; }
-  .dots { position: absolute; right: 1rem; bottom: .6rem; }
+  .dots { position: absolute; right: 1rem; bottom: .6rem; padding: 0; border-radius: 2rem; background: #070d18a8; }
   .see { margin-right: .65rem; }
 }
 @media (min-width: 768px) {
@@ -302,4 +320,5 @@ kbd { border: 1px solid var(--line); border-radius: .35rem; padding: .04rem .47r
   @media (prefers-reduced-motion: reduce) { @slot; }
 }
 .app * { @variant still { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+.dots .rotation { @variant still { display: none; } }
 .app :is(.card a, .button, button) { @variant still { transform: none !important; } }

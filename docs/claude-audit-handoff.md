@@ -13,7 +13,7 @@ PanFlix uses Next.js App Router with two server-selected modes. Work is local to
 
 | Route | Behavior |
 | --- | --- |
-| `/` | Server lists weekly trending, popular movies, popular series, top rated, upcoming and now playing. Hero data includes artwork and overview. Cards carry compact title snapshots. |
+| `/` | Server lists weekly trending, popular movies, popular series, top rated, upcoming and now playing. The featured carousel loops through up to four highlights every seven seconds. Cards carry compact title snapshots. |
 | `/search` | Server accepts bounded title, genre, type, collection and page values. Genre browsing uses discover. Text searches use movie and TV search with genre filtering on the returned page. A sparse page can still have a next page. |
 | `/title/movie-<id>`, `/title/tv-<id>` | TMDB details, cast and roles, directors or creators, votes and score, known financials in USD, release and production data, external IMDb link. One requested season and its episode synopses load at a time. Missing fields are omitted. Scores are TMDB scores. |
 | `/watch/[slug]` | Live titles show a backdrop until a Watch Trailer click. Both the title and watch pages show deduplicated recommendations supplemented by similar titles, excluding the current ID. Nigerian titles also use country-filtered discovery. Only non-Nigerian titles fall back to unrestricted genre discovery when both lists are empty. Mock pages rank other fixtures by shared genres. |
@@ -25,7 +25,8 @@ PanFlix uses Next.js App Router with two server-selected modes. Work is local to
 - `src/lib/data/tmdb.ts` is server-only. Requests use a bearer header, fixed API origin, eight-second timeout and Next data cache. Revalidation intervals are 15 minutes for text search, one hour for collections, six hours for details, seasons and video lists, and one day for genres. A 429 starts a worker-local cooldown based on Retry-After with a one-minute default. No immediate retries. Remote artwork comes directly from the TMDB image CDN. Only allowlisted image filenames enter the image URLs.
 - Both live pages use `src/lib/data/recommendations.ts`. For Nigerian productions, each list contains up to ten distinct Nigerian titles of the same media type and excludes the current title. Short lists stay short. TV candidates must explicitly include NG in their countries of origin. Movie lists sometimes omit origin, so a Nigerian discovery filter can establish it for those rows. Non-Nigerian productions keep TMDB order.
 - Nigerian series draw from two cached discovery pages and must share a genre when the source lists genres. A language-specific page for non-English titles, company discovery and one creator or lead’s TV credits can bring the total to five parallel lookups, cached for six hours. Shared genres, language and credits rank first. Release-year proximity, poster availability and a deterministic score from both IDs break ties on the server. Identical inputs yield the same order. If only ten eligible candidates exist, different series can still share a set.
-- The server checks the verified TMDB media type and numeric ID against `curated` in `src/lib/data/trailers.ts`. The Wildflower, Deep Cover, The Plan, Cordelia and Abattoir have reviewed trailer IDs. Only Tinsel allows the reviewed season-one promo. The Antique, Doctors’ Quarters and Things Fall Apart always show the external search link.
+- The homepage crossfades artwork and animates text vertically. The tallest slide sets the height and inactive slides are inert. The dots select a title. Hovering over the copy or hiding the tab suspends rotation. Focusing an action pauses it until resumed. Reduced motion and the guest reduced-effects setting disable autoplay and transitions. Detail pages stay static.
+- The server checks the verified TMDB media type and numeric ID against `curated` in `src/lib/data/trailers.ts`. The Wildflower, Deep Cover, The Plan, Cordelia and Abattoir have reviewed trailer IDs. Only Tinsel allows the reviewed season-one promo. The second audit added The Griot (Degzy Films teaser), Breaded Life (Biodun Stephen), Malaika, Òlòtūré (EbonyLife Films, movie only) and ETiTi (Basketmouth). The Antique, Doctors’ Quarters, Things Fall Apart and Dérè: An African Tale always show external search. Keep Dérè (`tv-207907`) there until the 2016 trailer and 2017 series identity are reconciled.
 - Curated IDs require a fresh YouTube metadata check on click. Concurrent checks of the same ID share a request. A valid ID skips search and both 24-hour caches. If the ID fails validation, the automatic resolver can select another video under its usual rules. It excludes the failed ID even from official TMDB results and cached searches. No valid alternative means the external link.
 - For automatic matching, the first choice is an official YouTube **Trailer** from TMDB, followed by an official **Teaser**. If neither is present, the app checks valid YouTube Trailer and Teaser IDs explicitly marked unofficial against YouTube metadata when a key is configured. Any YouTube entry blocks text search, including rejected videos, clips and malformed IDs. Failed or malformed video lookups are not a confirmed miss. Only a confirmed absence and a configured key enable [search.list](https://developers.google.com/youtube/v3/docs/search/list). The query uses title, year and “official trailer” with short, embeddable, syndicated video filters.
 - At most five distinct IDs go into a single [videos.list](https://developers.google.com/youtube/v3/docs/videos/list) metadata request. Unofficial TMDB entries skip search and use only this request. Both paths use the same six-second timeout and validation rules. Missing metadata, private, live or unembeddable uploads, and durations outside 10–239 seconds are rejected. An unverified ID never goes straight from search to the player.
@@ -43,7 +44,7 @@ PanFlix uses Next.js App Router with two server-selected modes. Work is local to
 
 ## Reproduction
 
-Run `pnpm test`, `pnpm typecheck`, `pnpm lint` and `pnpm build`. The unit tests use Node's native TypeScript stripping. The token-free browser suite is documented in the [README](../README.md). It covers twelve viewport widths from 320 through 1920, keyboard and touch flows, themes, guest storage, episode selection and preview progress.
+Run `pnpm test`, `pnpm typecheck`, `pnpm lint` and `pnpm build`. The unit tests use Node's native TypeScript stripping. Each curated video has regression coverage for a cached miss, media-type isolation, failed validation and an alternate teaser. The token-free browser suite is documented in the [README](../README.md). It covers twelve viewport widths from 320 through 1920, carousel wraparound, pause and resume, stable height, reduced motion, keyboard and touch flows, themes, guest storage, episode selection and preview progress.
 
 To exercise the TMDB mode without real keys, run the following in a separate disposable PowerShell session after building. The preload refuses real credentials and substitutes fixture JSON for upstream fetches.
 
@@ -63,10 +64,10 @@ Initial script sizes from local production builds in Chrome 159, in KiB gzip. Th
 
 | Entry | Script files | Inline data |
 | --- | ---: | ---: |
-| Demo home | 146.39 | 1.78 |
-| Demo series preview | 147.77 | 2.28 |
-| Mock TMDB home | 146.39 | 2.41 |
-| Mock TMDB movie | 146.66 | 2.60 |
-| Mock TMDB watch | 147.77 | 2.61 |
+| Demo home | 146.83 | 1.78 |
+| Demo series preview | 148.13 | 2.28 |
+| Mock TMDB home | 146.83 | 2.41 |
+| Mock TMDB movie | 147.10 | 2.60 |
+| Mock TMDB watch | 148.13 | 2.61 |
 
 Cold-page measurements sum gzipped script responses once per URL. Inline HTML scripts including serialized React data are measured separately. Live result lengths, image bytes and the clicked third-party player vary independently of the 150 KiB initial script budget. The browser tests use local Chrome with emulated viewports. Live API credentials, real YouTube playback permissions, deployed caching, provider quotas across instances and physical devices still need verification.

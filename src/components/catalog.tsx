@@ -2,12 +2,12 @@
 
 import Link from "@/components/link";
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Check, ChevronLeft, ChevronRight, Film, Flame, History, Info, Play, Star, Tv, type LucideIcon } from "lucide-react";
+import { Bookmark, Check, ChevronLeft, ChevronRight, Film, Flame, History, Info, Pause, Play, Star, Tv, type LucideIcon } from "lucide-react";
 import { catalog, duration, featured, remoteSlug, trending, type Card, type FeatureTitle } from "@/lib/data/provider";
 import { Trailer } from "./trailer";
 import { save, useGuest } from "@/lib/guest";
 
-export function Art({item, wide = false}: {item: Card & {backdrop?: string}; wide?: boolean}) {
+export function Art({item, wide = false, priority = wide}: {item: Card & {backdrop?: string}; wide?: boolean; priority?: boolean}) {
   const [failed, setFailed] = useState(false);
   const banner = wide && (item.backdrop || featured.includes(item.slug));
   const path = wide && item.backdrop || item.poster;
@@ -16,7 +16,7 @@ export function Art({item, wide = false}: {item: Card & {backdrop?: string}; wid
   return failed || !src ? <span className="fallback">{item.name}</span> :
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt=""
-      loading={wide ? "eager" : "lazy"} fetchPriority={wide ? "high" : "auto"}
+      loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : wide ? "low" : "auto"}
       className={banner ? "banner-art" : "poster-art"} onError={() => setFailed(true)}/>;
 }
 
@@ -30,17 +30,66 @@ function SaveButton({item}: {item: Card}) {
 
 export function Feature({detail, highlights}: {detail?: FeatureTitle; highlights?: FeatureTitle[]}) {
   const [index, setIndex] = useState(0);
-  const slides = highlights ?? featured.flatMap(id => catalog.find(id) ?? []);
-  const item = detail ?? slides[index] ?? slides[0];
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const { reduced } = useGuest();
+  const slides = detail ? [detail] : highlights ?? featured.flatMap(id => catalog.find(id) ?? []);
+  const count = slides.length;
+  const current = index < count ? index : 0;
+  const item = slides[current];
+  const autoplay = count > 1 && !paused && !reduced && !hovered;
+
+  useEffect(() => {
+    if (!autoplay) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number;
+    function schedule() {
+      window.clearTimeout(timer);
+      if (!document.hidden && !motion.matches) {
+        timer = window.setTimeout(() => setIndex((current + 1) % count), 7000);
+      }
+    }
+    schedule();
+    motion.addEventListener("change", schedule);
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      window.clearTimeout(timer);
+      motion.removeEventListener("change", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [autoplay, count, current]);
+
   if (!item) return null;
+  return <section className={"feature " + (item.backdrop || featured.includes(item.slug) ? "" : "portrait")}
+    aria-label={detail ? "Title details" : "Featured"} aria-roledescription={count > 1 ? "carousel" : undefined}>
+    <div className="hero-image">
+      {slides.map((slide, i) => <div key={slide.slug} className="backdrop" aria-hidden={current !== i}>
+        <Art item={slide} wide priority={current === i}/>
+      </div>)}
+    </div>
+    <div className="hero-copy" aria-live={autoplay ? "off" : "polite"}
+      onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+      onFocus={() => setPaused(true)}>
+      {slides.map((slide, i) => <div className="feature-text" key={slide.slug} inert={current !== i} aria-hidden={current !== i}>
+        <FeatureCopy item={slide} detail={!!detail}/>
+      </div>)}
+    </div>
+    {count > 1 && <div className="dots">
+      <button className="rotation" aria-label={paused ? "Resume slideshow" : "Pause slideshow"} onClick={() => setPaused(!paused)}>
+        {paused ? <Play size={16} fill="currentColor"/> : <Pause size={16} fill="currentColor"/>}
+      </button>
+      {slides.map((slide, i) => <button key={slide.slug} aria-label={"Feature " + slide.name} aria-pressed={current === i} onClick={() => setIndex(i)}/>)}
+    </div>}
+  </section>;
+}
+
+function FeatureCopy({item, detail}: {item: FeatureTitle; detail: boolean}) {
   const live = remoteSlug(item.slug);
   const local = !live && catalog.find(item.slug);
   const length = local ? duration(local) : item.length;
   const series = item.kind === "Series";
   const target = "/title/" + item.slug;
-  return <section className={"feature " + (item.backdrop || featured.includes(item.slug) ? "" : "portrait")} aria-label={detail ? "Title details" : "Featured"}>
-    <div className="hero-image" key={item.slug}><Art item={item} wide/></div>
-    <div className="hero-copy" aria-live="polite">
+  return <>
       <p className="eyebrow">{!detail && "Featured "}{item.kind}</p>
       <h1 className={item.slug === "orbit" ? "orbit" : ""}>{item.name}</h1>
       <div className="metadata">
@@ -55,11 +104,7 @@ export function Feature({detail, highlights}: {detail?: FeatureTitle; highlights
         {!detail && <Link href={target} className="button secondary"><Info size={19}/>Details</Link>}
         <SaveButton item={item}/>
       </div>
-    </div>
-    {!detail && <div className="dots">
-      {slides.map((slide, i) => <button key={slide.slug} aria-label={"Feature " + slide.name} aria-pressed={index === i} onClick={() => setIndex(i)}/>)}
-    </div>}
-  </section>;
+  </>;
 }
 
 export function Cards({items, resume = false}: {items: readonly Card[]; resume?: boolean}) {

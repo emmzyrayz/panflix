@@ -19,6 +19,12 @@ const curated = new Map<string, string | null>([
   ["movie-1127135", "VRXOyUHXfbU"], // Cordelia
   ["tv-262412", "krVY6ElRnt0"],     // Abattoir
   ["tv-279364", "FWHQq2HCQCE"],     // Tinsel, season 1 promo only
+  ["movie-1007088", "vtB2T5bPfsQ"], // The Griot, Degzy Films teaser
+  ["movie-986444", "Z8Mv0jVeCV0"],  // Breaded Life, Biodun Stephen
+  ["movie-1210733", "28HWl8ZNUPw"], // Malaika
+  ["movie-642803", "hR7eGhTnOxw"],  // Òlòtūré, EbonyLife Films
+  ["tv-303978", "QwXXanTf3Ck"],     // ETiTi, Basketmouth
+  ["tv-207907", null],               // Dérè: An African Tale, pending identity review
   ["movie-527593", null],            // The Antique
   ["tv-298163", null],               // Doctors' Quarters
   ["tv-305098", null]                // Things Fall Apart

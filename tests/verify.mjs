@@ -75,6 +75,45 @@ async function matrix() {
   }
 }
 
+async function carousel() {
+  const page = await session(390);
+  await page.clock.install();
+  await page.goto("/", {waitUntil:"networkidle"});
+  const feature = page.locator(".feature");
+  const height = (await feature.boundingBox()).height;
+  const selected = async name => {
+    await feature.getByRole("heading", {name, exact:true}).waitFor();
+    assert.equal(await feature.getByRole("heading").count(), 1);
+    assert.equal(await feature.getByRole("link",{name:"Details"}).getAttribute("href"), "/title/" + name.toLowerCase().replaceAll(" ", "-"));
+    assert.equal(await feature.locator(".dots [aria-pressed=true]").getAttribute("aria-label"), "Feature " + name);
+    assert.equal((await feature.boundingBox()).height, height);
+  };
+  const advance = async name => {
+    await page.clock.fastForward(7100);
+    await selected(name);
+  };
+  await selected("Orbit");
+  for (const name of ["Redline","The Hollow","Night Shift","Orbit"]) await advance(name);
+  await feature.getByRole("button",{name:"Pause slideshow"}).tap();
+  await advance("Orbit");
+  await feature.getByRole("button",{name:"Feature Redline"}).tap();
+  await advance("Redline");
+  await feature.getByRole("button",{name:"Resume slideshow"}).tap();
+  await advance("The Hollow");
+  await feature.getByRole("link",{name:"Details"}).focus();
+  await advance("The Hollow");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.reload({waitUntil:"networkidle"});
+  await advance("Orbit");
+  assert.equal(await feature.locator(".rotation").isVisible(), false);
+  await feature.getByRole("button",{name:"Feature Redline"}).tap();
+  await selected("Redline");
+  await page.goto("/title/orbit");
+  assert.equal(await feature.locator(".dots").count(), 0);
+  await page.context().close();
+  console.log("Carousel loop, controls, focus, stable height and reduced motion passed");
+}
+
 async function flows() {
   const page = await session(390);
   const button = name => page.getByRole("button", {name,exact:true});
@@ -168,6 +207,7 @@ try {
   console.log("Chromium",browser.version());
   for (const path of routes) await measure(path);
   await writeFile(".review/sizes.json", JSON.stringify(sizes,null,2));
+  await carousel();
   await flows();
   await matrix();
   console.log("Layout and network errors", errors.slice(0,6));
